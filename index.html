@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#7E7639">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/modules.css">
 </head>
@@ -59,10 +59,16 @@
 <div class="bg" id="setBg" hidden onclick="if(event.target===this)this.hidden=true"><div class="sheet" role="dialog" aria-label="Cài đặt"><h3>Cài đặt</h3>
  <div class="lbl">Chế độ sáng / tối</div><select id="stScheme" onchange="setCfg('scheme',this.value)"><option value="auto">Theo thiết bị</option><option value="light">Sáng</option><option value="dark">Tối</option></select>
  <div class="lbl">Màu giao diện theo</div><select id="stFollow" onchange="setCfg('follow',this.value)"><option value="view">Tháng đang xem trên lịch</option><option value="now">Tháng hiện tại</option></select>
+ <div class="lbl">Nhắc cuối ngày</div>
+ <div class="eodrow"><select id="stEod" aria-label="Bật hoặc tắt nhắc cuối ngày" onchange="setEod('eod',this.value==='1')"><option value="1">Bật</option><option value="0">Tắt</option></select><input type="time" id="stEodT" aria-label="Giờ nhắc cuối ngày" onchange="setEod('eodT',this.value||'17:00')"></div>
+ <p class="sub" style="margin:8px 0 0;font-size:11.5px">Đến giờ này mà mục của hôm nay chưa Done, app sẽ nhắc kèm hai nút Đã xong và Dời.</p>
+ <div class="acts" style="margin-top:8px;justify-content:flex-start"><button class="ghost" onclick="testEod()">Gửi thử thông báo</button></div>
  <div class="lbl">Sao lưu dữ liệu</div><div class="acts" style="margin-top:0;justify-content:flex-start"><button class="ghost" onclick="exportData()">Xuất file sao lưu</button><button class="ghost" onclick="$('impF').click()">Nhập từ file</button><input type="file" id="impF" accept=".json,application/json" hidden onchange="importData(this)"></div>
- <p class="sub" style="margin:10px 0 0;font-size:12.5px">Dữ liệu chỉ lưu trong trình duyệt của máy này. Nên xuất file sao lưu định kỳ, nhất là trước khi xóa dữ liệu trình duyệt hoặc đổi máy.</p>
+ <p class="sub" style="margin:10px 0 0;font-size:11.5px">Dữ liệu chỉ lưu trong trình duyệt của máy này. Nên xuất file sao lưu định kỳ, nhất là trước khi xóa dữ liệu trình duyệt hoặc đổi máy.</p>
  <div class="acts"><button class="ghost" onclick="$('setBg').hidden=true;showSplash()">Xem lại ảnh mở đầu</button><button class="btn" onclick="$('setBg').hidden=true">Xong</button></div>
 </div></div>
+
+<div class="bg" id="eodBg" hidden><div class="sheet" role="alertdialog" aria-label="Task chưa hoàn thành"><h3>🚨 Còn task chưa hoàn thành</h3><div id="eodL"></div><div class="acts"><button class="ghost" onclick="$('eodBg').hidden=true">Để sau</button></div></div></div>
 
 <script src="core/app.js"></script>
 <script src="modules/index.js"></script>

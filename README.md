@@ -21,7 +21,7 @@ pwa8/
 ## Thêm một chức năng mới
 1. Tạo thư mục `modules/ten-chuc-nang/` với `ten-chuc-nang.js` (và `.css` nếu cần). Bắt đầu từ `modules/_template.js`.
 2. Thêm 1 dòng vào `modules/index.js`.
-3. (Tuỳ chọn) thêm đường dẫn file vào danh sách `FILES` trong `sw.js` và đổi số `V` (hauky-v11 → v12) để app dùng offline được ngay từ lần mở đầu.
+3. (Tuỳ chọn) thêm đường dẫn file vào danh sách `FILES` trong `sw.js` và đổi số `V` (hauky-v9 → v10) để app dùng offline được ngay từ lần mở đầu.
 
 Không cần sửa `index.html`, `core/app.js`, `core/modules.js` hay module khác.
 
@@ -34,15 +34,9 @@ Không cần sửa `index.html`, `core/app.js`, `core/modules.js` hay module kh�
 
 Nếu module nạp lỗi, app hiện một dòng cảnh báo đỏ phía trên thanh tab và ghi chi tiết trong Console (F12).
 
-## Quy tắc Shot Counting
-- Giao diện có 2 khu vực: **PROJECT** (mỗi dự án một thẻ, nút Xem thêm mở các đợt chưa chốt và các Quý đã chốt) và **LỌC** (chọn dự án + Từ ngày + Đến ngày → Tìm → CHỐT thành Quý).
+## Quy tắc tính Counting
 - Count của một status = WORK + FINISH + OMIT (후). Không tính OMIT (전) và ON HOLD.
-- Ánh xạ Status trong phần Tổng quan: **fin** = FINISH · **wip** = WORK · **omit/nocg (work)** = OMIT (후) · **omit/onhold (nowork)** = OMIT (전) + ON HOLD (chỉ ghi nhận).
-- Số ở từng pipeline trong Tổng quan = count của ô đó (WORK + FINISH + OMIT 후).
-- **Total pipeline** và **Total status** do công thức quyết định, chỉnh ở ⚙ Cài đặt → Công thức Total. Mặc định: Total pipeline = COMP/comp + COMP/remove + ROTO; Total status = fin + wip + omit/nocg (work).
-- Thẻ Project: "Tổng shot đã nhận" = tổng 입고 분량 của mọi đợt; "Tổng số pipeline" = fin + wip + omit/nocg (work) của mọi đợt.
-- Quý lưu trong `S.sc.quarters` dạng `{id, name, start, end, pid, bids:[id đợt]}`. Quý cũ (khoảng ngày chung) được tự chuyển sang dạng này khi mở app. Chốt quý không đổi dữ liệu gốc của đợt; sửa UPDATE trong đợt thì tổng quan quý tự cập nhật. Xóa quý chỉ đưa các đợt về "chưa chốt".
-- Cấu hình công thức lưu ở `S.sc.cfg` (`tp`: các ô tính vào Total pipeline, `ts`: các status tính vào Total status).
+- COUNTING = tổng count của các task, trừ MATTE. MATTE COUNTING = count của task MATTE (cùng quy tắc status).
 
 ## Cài lên điện thoại Android (GitHub Pages)
 1. Đưa toàn bộ nội dung app lên repo GitHub. Nên để `index.html` ở gốc repo (hoặc để nguyên thư mục `pwa8/`, khi đó đường dẫn là `.../ten-repo/pwa8/`).
@@ -51,3 +45,9 @@ Nếu module nạp lỗi, app hiện một dòng cảnh báo đỏ phía trên t
 4. Bấm menu ⋮ → **Install app** (hoặc **Add to Home screen**) → Install. App xuất hiện ở màn hình chính, mở toàn màn hình và dùng được khi không có mạng.
 
 Mọi đường dẫn trong app là tương đối nên chạy được ở bất kỳ thư mục con nào. Mỗi lần cập nhật code, đổi số phiên bản `V` trong `sw.js` để điện thoại lấy bản mới (mở app 2 lần, hoặc đóng hẳn rồi mở lại).
+
+## Thẻ công việc, định dạng chữ, nhắc cuối ngày
+- Chữ đặt trong dấu ngoặc vuông ở phần nội dung, ví dụ `[S003_0030]`, hiện thành chip (bỏ ngoặc).
+- Thanh định dạng: cỡ chữ (− / ô số / +), độ đậm nhạt (Nhạt, Thường, Vừa, Dày), B, I, U, S (gạch ngang), màu chữ, Tx (xóa định dạng).
+- Nhắc cuối ngày: ⚙ Cài đặt → "Nhắc cuối ngày" (bật/tắt, đổi giờ, gửi thử thông báo). Mặc định 17:00. Mỗi mục chỉ nhắc 1 lần mỗi ngày. Mục tạo sau giờ nhắc của hôm nay thì không nhắc ngay.
+- Thông báo khi app ở nền chỉ chạy khi trình duyệt còn giữ app; nhắc nền (kể cả khi đóng app) phụ thuộc Chrome nên không đảm bảo đúng giờ.
