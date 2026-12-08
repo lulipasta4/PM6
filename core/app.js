@@ -70,8 +70,8 @@ const byDone=(a,b)=>dn(a)-dn(b);
 const findM=(pid,id)=>S.projects.find(p=>p.id===pid).ms.find(x=>x.id===id);
 /* chữ trong [ngoặc vuông] hiện thành chip (ví dụ shot code) */
 function chipH(h){if(!h||h.indexOf("[")<0)return h||"";const d=document.createElement("div");d.innerHTML=h;const w=document.createTreeWalker(d,NodeFilter.SHOW_TEXT),L=[];while(w.nextNode())L.push(w.currentNode);
- L.forEach(n=>{const v=n.nodeValue;if(!/\[[^\[\]]{1,40}\]/.test(v))return;const f=document.createDocumentFragment();let i=0;
-  v.replace(/\[([^\[\]]{1,40})\]/g,(m,a,k)=>{f.append(v.slice(i,k));const e=document.createElement("span");e.className="cp";e.textContent=a.trim();f.append(e);i=k+m.length;return m});f.append(v.slice(i));n.replaceWith(f)});return d.innerHTML}
+ let ci=0;L.forEach(n=>{const v=n.nodeValue;if(!/\[[^\[\]]{1,40}\]/.test(v))return;const f=document.createDocumentFragment();let i=0;
+  v.replace(/\[([^\[\]]{1,40})\]/g,(m,a,k)=>{f.append(v.slice(i,k));const e=document.createElement("span");e.className="cp";e.dataset.ci=ci++;e.textContent=a.trim();f.append(e);i=k+m.length;return m});f.append(v.slice(i));n.replaceWith(f)});return d.innerHTML}
 function row(it,pid,gd){
  if(editId===it.id)return editHTML(it,pid);
  const d=dn(it),nap=it.k==="nap",hasR=it.rm&&it.rmt,fb=it.sub==="fb",rc=fb?it.fb:it.rec,
@@ -80,11 +80,22 @@ function row(it,pid,gd){
  <button class="stb${d?" on":""}" aria-label="${d?"Done. Bấm để chuyển về Doing":"Doing. Bấm để chuyển sang Done"}" onclick="tog('${pid}','${it.id}')">${d?"✓":""}</button>
  <span class="bd k${it.red?" red":""}">${LAB[it.k]}</span>${nap?`<span class="bd s">${SUBL[it.sub]}</span>`:""}
  ${hasR?`<span class="rmc">🔔 ${it.rmt} - ${fmt(it.rm)}</span>`:""}<div class="mn"><button class="mb" aria-label="Tùy chọn" onclick="openMenu(this,'${pid}','${it.id}')">⋮</button></div></div>
- <div class="tt">${chipH(it.t)||"—"}</div>`+
+ <div class="tt" data-pid="${pid}" data-id="${it.id}">${SCH.includes(it.k)?(esc(epLabel(plain(it.t)))||"—"):(chipH(it.t)||"—")}</div>`+
  (it.d&&it.d!==gd?`<div class="sd1">날짜 ${fmt(it.d)}</div>`:"")+
  (nap&&meta?`<hr class="dv"><div class="sd">${meta}</div>`:"")+
  (it.note?`<div class="nb"><div class="nl">Note</div><div class="nt">${it.note}</div><button class="more" hidden onclick="moreNote(this)">Xem thêm</button></div>`:"")+`</div>`}
 /* menu ⋮ của thẻ: Sửa, Thêm vào lịch, Xóa (luôn hỏi xác nhận) */
+let cpLast={t:0,k:""};
+document.addEventListener("click",e=>{const c=e.target.closest&&e.target.closest(".cp"),tt=c&&c.closest(".tt");if(!tt||!tt.dataset.id)return;
+ const k=tt.dataset.id+"#"+c.dataset.ci,now=Date.now();
+ if(cpLast.k===k&&now-cpLast.t<420){cpLast={t:0,k:""};cpStrike(tt.dataset.pid,tt.dataset.id,+c.dataset.ci)}else cpLast={t:now,k}});
+function cpStrike(pid,id,n){const m=findM(pid,id);if(!m)return;const doc=new DOMParser().parseFromString(m.t||"","text/html"),w=doc.createTreeWalker(doc.body,NodeFilter.SHOW_TEXT),L=[];
+ while(w.nextNode())L.push(w.currentNode);let i=0;const re=/\[[^\[\]]{1,40}\]/g;
+ for(const nd of L){const v=nd.nodeValue;re.lastIndex=0;let x;while((x=re.exec(v))){if(i++!==n)continue;
+  const a=v.slice(0,x.index),b=x[0],c=v.slice(x.index+b.length),par=nd.parentNode;
+  if(par.tagName==="S"&&par.textContent===b)par.replaceWith(doc.createTextNode(b));
+  else{const s=doc.createElement("s");s.textContent=b;const f=doc.createDocumentFragment();if(a)f.append(a);f.append(s);if(c)f.append(c);nd.replaceWith(f)}
+  m.t=cleanNode(doc.body).replace(/(<br>)+$/,"");save();render();return}}}
 function openMenu(b,pid,id){closeMenu();const m=findM(pid,id),h=[`<button onclick="closeMenu();edit('${id}')">Sửa</button>`];
  if(m.rm&&m.rmt)h.push(`<button onclick="closeMenu();icsOne('${pid}','${id}')">Thêm vào lịch điện thoại</button>`);
  h.push(`<button class="mrd" onclick="closeMenu();askDel('${pid}','${id}')">Xóa</button>`);
@@ -164,14 +175,15 @@ document.addEventListener("input",e=>{const t=e.target;if(t.classList&&t.classLi
 const kOpts=k=>KO.map(x=>`<option value="${x}"${k===x?" selected":""}>${LAB[x]}</option>`).join("");
 const nxH=(px,it)=>`<div class="rw nx" id="${px}X" ${it.k==="nap"?"":"hidden"}><label class="fl">Loại<select id="${px}U" onchange="fk('${px}')"><option value="extra"${it.sub==="fb"?"":" selected"}>추가 컷</option><option value="fb"${it.sub==="fb"?" selected":""}>피드백 컷</option></select></label>
  <label class="fl" id="${px}Lr" ${it.sub==="fb"?"hidden":""}>입고 날짜${dp(px+"R",it.rec)}</label><label class="fl" id="${px}Lf" ${it.sub==="fb"?"":"hidden"}>FB date${dp(px+"F",it.fb)}</label><label class="fl">한국 일정${dp(px+"H",it.kr)}</label></div>`;
+const tfH=(px,it)=>{const sc=SCH.includes(it.k);return `<div class="rw" id="${px}TW" ${sc?"hidden":""}>${rt(px+"T",sc?"":it.t,"Nội dung")}</div><div class="rw" id="${px}EW" ${sc?"":"hidden"}><input class="epi" id="${px}E" type="text" autocomplete="off" placeholder="Số tập (ví dụ: 1 hoặc EP01)" value="${sc?attr(epLabel(plain(it.t))):""}" aria-label="Số tập"></div>`};
 function editHTML(it,pid){
  return `<div class="tk edit" style="--c:${col(pid)}"><div class="add"><div class="rw hd3"><select id="eK" aria-label="Loại" onchange="fk('e')">${kOpts(it.k)}</select>${dp("eD",it.d,"fd","e")}
  <select id="eS" aria-label="Trạng thái"><option value="doing"${it.st!=="done"?" selected":""}>Doing</option><option value="done"${it.st==="done"?" selected":""}>Done</option></select></div>
- ${rt("eT",it.t,"Nội dung")}${nxH("e",it)}${rmH("e",it)}${rt("eN",it.note,"Note")}
+ ${tfH("e",it)}${nxH("e",it)}${rmH("e",it)}${rt("eN",it.note,"Note")}
  <div class="rw bt"><button class="ghost" onclick="edit(null)">Hủy</button><button class="btn" onclick="saveEdit('${pid}','${it.id}')">Lưu</button></div></div></div>`}
 function edit(id){editId=id;render()}
 function saveEdit(pid,id){const d=gv("eD");if(!d){$("eD").focus();return}const m=findM(pid,id);
- Object.assign(m,{k:$("eK").value,d,st:$("eS").value,t:getRich("eT"),n:getRich("eN"),sub:$("eU").value,rec:gv("eR"),fb:gv("eF"),kr:gv("eH")});const R=rmRead("e",d);m.rmf=(m.rm===R.rm&&m.rmt===R.rmt)?m.rmf:false;m.rm=R.rm;m.rmt=R.rmt;editId=null;save();render()}
+ Object.assign(m,{k:$("eK").value,d,st:$("eS").value,t:tVal("e"),n:getRich("eN"),sub:$("eU").value,rec:gv("eR"),fb:gv("eF"),kr:gv("eH")});const R=rmRead("e",d);m.rmf=(m.rm===R.rm&&m.rmt===R.rmt)?m.rmf:false;m.rm=R.rm;m.rmt=R.rmt;editId=null;save();render()}
 function tog(pid,id){const m=findM(pid,id);m.st=m.st==="done"?"doing":"done";save();render()}
 function del(pid,id){const q=S.projects.find(x=>x.id===pid);q.ms=q.ms.filter(x=>x.id!==id);if(editId===id)editId=null;save();render()}
 
@@ -179,13 +191,13 @@ function del(pid,id){const q=S.projects.find(x=>x.id===pid);q.ms=q.ms.filter(x=>
 function formHTML(px,wp,wd,cx){
  return `<div class="add"><div class="rw hd3"><select id="${px}K" aria-label="Loại" onchange="fk('${px}')">${kOpts("jong")}</select>`+
  (wp?`<select id="${px}P" aria-label="Dự án">${act().map(p=>`<option value="${p.id}">${esc(pname(p))}</option>`).join("")}</select>`:"")+
- (wd?dp(px+"D","","fd",px):"")+`</div>`+rt(px+"T","","Nội dung")+nxH(px,{k:"jong",sub:"extra"})+rmH(px,{})+rt(px+"N","","Note")+
+ (wd?dp(px+"D","","fd",px):"")+`</div>`+tfH(px,{k:"jong",t:""})+nxH(px,{k:"jong",sub:"extra"})+rmH(px,{})+rt(px+"N","","Note")+
  `<div class="rw bt">${cx?`<button class="ghost" onclick="${cx}">Hủy</button>`:""}<button class="btn" onclick="sub('${px}')">Thêm</button></div></div>`}
-function fk(px){const nap=$(px+"K").value==="nap",fb=$(px+"U").value==="fb";$(px+"X").hidden=!nap;$(px+"Lr").hidden=fb;$(px+"Lf").hidden=!fb;fd(px)}
+function fk(px){const sc=SCH.includes($(px+"K").value);$(px+"TW").hidden=sc;$(px+"EW").hidden=!sc;const nap=$(px+"K").value==="nap",fb=$(px+"U").value==="fb";$(px+"X").hidden=!nap;$(px+"Lr").hidden=fb;$(px+"Lf").hidden=!fb;fd(px)}
 function fd(px){if($(px+"K").value!=="nap")return;const d=px==="q"?sel:gv(px+"D");if(d&&!gv(px+"H"))dpPut(px+"H",addDays(d,2))}
 function sub(px){const k=$(px+"K").value,pid=px==="q"?$("qP").value:curP,d=px==="q"?sel:gv(px+"D"),nap=k==="nap";
  if(!pid)return;if(!d){$(px+"D").focus();return}
- S.projects.find(x=>x.id===pid).ms.push({id:uid(),k,d,t:getRich(px+"T"),n:getRich(px+"N"),st:"doing",sub:$(px+"U").value,rec:nap?gv(px+"R"):"",fb:nap?gv(px+"F"):"",kr:nap?gv(px+"H"):"",...rmRead(px,d),rmf:false});
+ S.projects.find(x=>x.id===pid).ms.push({id:uid(),k,d,t:tVal(px),n:getRich(px+"N"),st:"doing",sub:$(px+"U").value,rec:nap?gv(px+"R"):"",fb:nap?gv(px+"F"):"",kr:nap?gv(px+"H"):"",...rmRead(px,d),rmf:false});
  addOpen=false;pgOpen=false;save();render()}
 
 /* dự án */
@@ -234,6 +246,10 @@ function renderCols(){
   return `<div class="pc" data-lp="${p.id}" style="--c:${col(p.id)}"><div class="ph">${dotH(p,1)}<h3>${esc(pname(p))}</h3><button class="ghost" aria-label="Sửa dự án" onclick="openSheet('${p.id}')">✎</button></div><div class="f"><span class="tag">${w} Doing</span><span class="tag">${its.length-w} Done</span>${red?'<span class="tag red">일정 동일</span>':""}</div><button class="btn" onclick="openProject('${p.id}')">Xem thêm</button></div>`}).join("")||'<div class="empty">Chưa có dự án đang làm.</div>'}
 
 /* Theo dự án: bảng lịch tham khảo + danh sách việc cần làm */
+const epM=t=>/^(?:ep\.?\s*)?0*(\d+)$/i.exec((t||"").trim());
+const epLabel=t=>{const m=epM(t);return m?"EP"+m[1].padStart(2,"0"):(t||"").trim()},epKey=t=>{const m=epM(t);return m?"ep"+(+m[1]):(t||"").trim().toLowerCase()};
+const attr=x=>esc(x).replace(/"/g,"&quot;");
+const tVal=px=>SCH.includes($(px+"K").value)?esc(($(px+"E").value||"").trim()):getRich(px+"T");
 const KW=["일","월","화","수","목","금","토"],SCH=["gmix","mix","dir","ott","jong"];
 let pjDone=false;
 const fmtK=iso=>{const d=new Date(iso+"T00:00");return(d.getMonth()+1)+"/"+d.getDate()+"("+KW[d.getDay()]+")"};
@@ -241,7 +257,7 @@ function schedHTML(p,its){
  const L=its.filter(i=>SCH.includes(i.k));
  if(!L.length)return'<div class="empty">Chưa có lịch 종편, 믹싱, 가믹싱, 감독 컨펌 hay OTT 컨펌.</div>';
  const cols=SCH.filter(k=>L.some(i=>i.k===k)),M=new Map(),today=ymd(new Date());
- L.forEach(i=>{const key=plain(i.t).toLowerCase();if(!M.has(key))M.set(key,{label:plain(i.t),min:"9999",by:{}});
+ L.forEach(i=>{const key=epKey(plain(i.t));if(!M.has(key))M.set(key,{label:epLabel(plain(i.t)),min:"9999",by:{}});
   const r=M.get(key);if(i.d&&i.d<r.min)r.min=i.d;(r.by[i.k]=r.by[i.k]||[]).push(i)});
  const rows=[...M.values()].sort((a,b)=>a.min.localeCompare(b.min)||a.label.localeCompare(b.label,undefined,{numeric:true}));
  /* mỗi ô: ưu tiên lịch chưa Done gần nhất; nếu đã Done hết thì lấy lịch Done mới nhất (gạch ngang) */
@@ -254,7 +270,7 @@ function schedHTML(p,its){
   cols.forEach(k=>{if(skip[k][ri])return;const it=r.c[k];if(!it){h+='<td class="em">—</td>';return}
    let sp=1;while(rows[ri+sp]&&same(it,rows[ri+sp].c[k])){skip[k][ri+sp]=true;sp++}
    const od=!dn(it)&&it.d&&it.d<today;
-   h+=`<td rowspan="${sp}" class="${dn(it)?"fin":""}${od?" ov":""}"><div class="sdt"><span class="dv2">${it.d?fmtK(it.d):"—"}</span>${it.d?`<button class="mo" aria-label="Mở ${LAB[k]} ngày ${fmt(it.d)} trên lịch" onclick="goCal('${it.d}')">Mở</button>`:""}</div></td>`});
+   h+=`<td rowspan="${sp}" class="${dn(it)?"fin":""}${od?" ov":""}"><div class="sdt"><span class="dv2">${it.d?fmtK(it.d):"—"}</span>${it.d?`<button class="mo" aria-label="Mở ${LAB[k]} ngày ${fmt(it.d)} trên lịch" onclick="goCal('${it.d}')">Mở</button>`:""}</div>${plain(it.note)?`<div class="sn2">${esc(plain(it.note))}</div>`:""}</td>`});
   h+="</tr>"});
  return h+"</tbody></table></div>"}
 function todoHTML(p,its){
