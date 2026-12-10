@@ -17,7 +17,8 @@ S.cfg=Object.assign({scheme:"auto",follow:"view",eod:true,eodT:"17:00"},S.cfg||{
 let mig=false;
 S.projects.forEach(p=>{p.ms=(p.ms||[]).map(m=>({id:m.id,k:m.k==="shot"?"nap":m.k,d:m.d||"",t:m.t!==undefined?m.t:(m.n||""),n:m.t!==undefined?(m.n||""):"",st:m.st==="done"?"done":"doing",rec:m.rec||"",kr:m.kr||"",sub:m.sub||"extra",fb:m.fb||"",rm:m.rm||"",rmt:m.rmt||"",rmf:!!m.rmf,eodf:m.eodf||""}))});
 (S.tasks||[]).forEach(t=>{const p=S.projects.find(x=>x.id===t.pid);if(p){p.ms.push({id:t.id,k:"check",d:t.due||"",t:t.t||"",n:t.note||"",st:t.st==="done"?"done":"doing",rec:"",kr:""});mig=true}});S.tasks=[];
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}snap()};
+window.AppHooks={projBar:[],projPage:[],save:[],live:null,hydrate:null,badges:null};  /* module gắn thêm nút / trang vào trang dự án */
+const save=()=>{AppHooks.save.forEach(f=>{try{f()}catch(e){console.error(e)}});try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}snap()};   /* hook save: module (Note) chạy trước khi ghi để không cần ghi 2 lần */
 /* IndexedDB nhỏ: chia sẻ dữ liệu với service worker (nhắc khi app đóng, nút Đã xong trên thông báo) */
 const idb=(m,k,v)=>new Promise(res=>{try{const q=indexedDB.open("hauky",1);q.onupgradeneeded=()=>q.result.createObjectStore("kv");q.onerror=()=>res(null);
  q.onsuccess=()=>{const db=q.result,tx=db.transaction("kv",m==="get"?"readonly":"readwrite"),st=tx.objectStore("kv"),r=m==="get"?st.get(k):st.put(v,k);tx.oncomplete=()=>{db.close();res(m==="get"?r.result:true)};tx.onerror=()=>res(null)}}catch(e){res(null)}});
@@ -30,6 +31,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 function cleanNode(n){let o="";n.childNodes.forEach(c=>{
  if(c.nodeType===3){o+=esc(c.nodeValue.replace(/\u200b/g,""));return}if(c.nodeType!==1)return;
  const t=c.tagName;if(t==="BR"){o+="<br>";return}
+ if(t==="SPAN"&&c.dataset&&c.dataset.nid){o+=`<span class="nlk" data-nid="${esc(c.dataset.nid)}"${c.dataset.wait?' data-wait="1"':""}></span>`;return}   /* chip @note: chỉ lưu ID, chữ hiện theo note */
  let x=cleanNode(c);if(t==="DIV"||t==="P"){o+=(o&&!o.endsWith("<br>")?"<br>":"")+x;return}
  const st=c.style||{},fw=st.fontWeight==="bold"||st.fontWeight==="bolder"?700:(/^\d+$/.test(st.fontWeight||"")?+st.fontWeight:0),
   b=t==="B"||t==="STRONG"||fw>=700,i=t==="I"||t==="EM"||st.fontStyle==="italic",td=String(st.textDecorationLine||st.textDecoration||""),
@@ -76,11 +78,11 @@ function row(it,pid,gd){
  if(editId===it.id)return editHTML(it,pid);
  const d=dn(it),nap=it.k==="nap",hasR=it.rm&&it.rmt,fb=it.sub==="fb",rc=fb?it.fb:it.rec,
   meta=(it.kr?`<span>한국 일정 ${fmt(it.kr)}</span>`:"")+(rc?`<span>${fb?"FB date":"입고"} ${fmt(rc)}</span>`:"");
- return `<div class="tk${d?" fin":""}${it.red?" red":""}" style="--c:${col(pid)}"><div class="th">
+ return `<div class="tk${d?" fin":""}${it.red?" red":""}" data-mid="${it.id}" style="--c:${col(pid)}"><div class="th">
  <button class="stb${d?" on":""}" aria-label="${d?"Done. Bấm để chuyển về Doing":"Doing. Bấm để chuyển sang Done"}" onclick="tog('${pid}','${it.id}')">${d?"✓":""}</button>
- <span class="bd k${it.red?" red":""}">${LAB[it.k]}</span>${nap?`<span class="bd s">${SUBL[it.sub]}</span>`:""}
+ <span class="bd k${it.red?" red":""}">${LAB[it.k]}</span>${nap?`<span class="bd s">${SUBL[it.sub]}</span>`:""}${AppHooks.badges?AppHooks.badges(it):""}
  ${hasR?`<span class="rmc">🔔 ${it.rmt} - ${fmt(it.rm)}</span>`:""}<div class="mn"><button class="mb" aria-label="Tùy chọn" onclick="openMenu(this,'${pid}','${it.id}')">⋮</button></div></div>
- <div class="tt" data-pid="${pid}" data-id="${it.id}">${SCH.includes(it.k)?(esc(epLabel(plain(it.t)))||"—"):(chipH(it.t)||"—")}</div>`+
+ <div class="tt" data-pid="${pid}" data-id="${it.id}">${SCH.includes(it.k)?(esc(epLabel(plain(it.t)))||"—"):((AppHooks.live?AppHooks.live(chipH(it.t),it.id):chipH(it.t))||"—")}</div>`+
  (it.d&&it.d!==gd?`<div class="sd1">날짜 ${fmt(it.d)}</div>`:"")+
  (nap&&meta?`<hr class="dv"><div class="sd">${meta}</div>`:"")+
  (it.note?`<div class="nb"><div class="nl">Note</div><div class="nt">${it.note}</div><button class="more" hidden onclick="moreNote(this)">Xem thêm</button></div>`:"")+`</div>`}
@@ -146,7 +148,7 @@ const rt=(id,h,ph)=>`<div class="rt"><div class="rtb"><span class="stp"><button 
  `<button type="button" ${NP} onclick="rtBold()" aria-label="In đậm"><b>B</b></button><button type="button" ${NP} onclick="fmtC('italic')" aria-label="In nghiêng"><i>I</i></button><button type="button" ${NP} onclick="fmtC('underline')" aria-label="Gạch chân"><u>U</u></button><button type="button" ${NP} onclick="fmtC('strikeThrough')" aria-label="Gạch ngang (취소선)"><s>S</s></button>`+
  `<button type="button" class="ac" ${NP} onclick="rtPal(this)" aria-label="Màu chữ">A<i></i></button><button type="button" ${NP} onclick="fmtC('removeFormat')" aria-label="Xóa định dạng">Tx</button></div>`+
  `<div class="rtp" hidden>`+RC.map(c=>`<button type="button" class="cs" ${NP} style="background:${c}" onclick="fmtC('foreColor','${c}');this.closest('.rt').style.setProperty('--ac','${c}');rtPal(this)" aria-label="Màu chữ ${c}"></button>`).join("")+`</div>`+
- `<div class="rte" id="${id}" contenteditable="true" data-ph="${ph}">${h}</div></div>`;
+ `<div class="rte" id="${id}" contenteditable="true" data-ph="${ph}">${/T$/.test(id)&&AppHooks.hydrate?AppHooks.hydrate(h):h}</div></div>`;
 /* lưu vùng chọn trong ô nhập để các nút (kể cả ô số, ô chọn) áp dụng đúng chỗ */
 let rtR=null,rtE=null;
 document.addEventListener("selectionchange",()=>{const s=getSelection();if(!s.rangeCount)return;const n=s.anchorNode,e=n&&(n.nodeType===1?n:n.parentElement),ed=e&&e.closest&&e.closest(".rte");if(!ed)return;
@@ -205,11 +207,11 @@ function setP(id,k,v){S.projects.find(p=>p.id===id)[k]=v;save();render()}
 function togP(id){S.hide=S.hide.includes(id)?S.hide.filter(x=>x!==id):[...S.hide,id];save();renderPJ();renderCal()}
 function openP(id){curP=id;pgOpen=false;pjDone=false;renderCols();scrollTo(0,0)}
 function openProject(id){curP=id;pgOpen=false;pjDone=false;showTab("tasks");renderCols();scrollTo(0,0)}
-function goCal(iso){const d=new Date(iso+"T00:00");cur=new Date(d.getFullYear(),d.getMonth(),1);sel=iso;addOpen=false;showTab("calp");renderCal();$("detail").scrollIntoView({behavior:"smooth"})}
+function goCal(iso){const d=new Date(iso+"T00:00");cur=new Date(d.getFullYear(),d.getMonth(),1);sel=iso;addOpen=false;calDone=false;showTab("calp");renderCal();$("detail").scrollIntoView({behavior:"smooth"})}
 function addProject(){const used=act().map(p=>col(p.id));
  S.projects.push({id:uid(),name:"Dự án mới",st:"active",color:PALETTE.find(c=>!used.includes(c))||PALETTE[S.projects.length%PALETTE.length],icon:pad(Math.floor(Math.random()*NI)+1),ms:[]});save();render()}
 function delProj(id){if(armed!==id){armed=id;renderArch();return}
- S.tasks=S.tasks.filter(t=>t.pid!==id);S.projects=S.projects.filter(p=>p.id!==id);armed=null;save();render()}
+ S.tasks=S.tasks.filter(t=>t.pid!==id);S.notes=(S.notes||[]).filter(n=>n.pid!==id);S.projects=S.projects.filter(p=>p.id!==id);armed=null;save();render()}
 
 /* sheet sửa dự án (bấm giữ) */
 function openSheet(id){shP=id;shArmed=false;$("sheet").hidden=false;fillSheet();$("shName").value=S.projects.find(p=>p.id===id).name}
@@ -234,9 +236,8 @@ document.addEventListener("click",e=>{if(lpF){e.stopPropagation();e.preventDefau
 document.addEventListener("contextmenu",e=>{if(e.target.closest("[data-lp]"))e.preventDefault()});
 
 function renderPJ(){
- $("pjs").innerHTML=act().map(p=>{const its=itemsOf(p),d=its.filter(dn).length,red=its.some(i=>i.red),
-  up=its.filter(i=>i.k!=="check"&&!dn(i)&&i.d>=ymd(new Date())).sort((a,b)=>a.d.localeCompare(b.d))[0];
-  return `<button class="pj" data-lp="${p.id}" style="--c:${col(p.id)}" aria-pressed="${shown(p)}" onclick="togP('${p.id}')"><div class="ph">${dotH(p)}<b>${esc(pname(p))}</b></div><div class="bar"><i style="width:${its.length?d/its.length*100:0}%"></i></div><small>${d}/${its.length} mục xong</small><small>${up?MS[up.k]+" tiếp theo: "+fmt(up.d):"Chưa có lịch sắp tới"}</small>${red?'<small style="color:var(--red);font-weight:700">일정 동일</small>':""}</button>`}).join("")}
+ $("pjs").innerHTML=act().map(p=>{const its=itemsOf(p),d=its.filter(dn).length,red=its.some(i=>i.red);
+  return `<button class="pj" data-lp="${p.id}" style="--c:${col(p.id)}" aria-pressed="${shown(p)}" onclick="togP('${p.id}')"><div class="ph">${dotH(p)}<b>${esc(pname(p))}</b></div><div class="bar"><i style="width:${its.length?d/its.length*100:0}%"></i></div><small>${d}/${its.length} mục xong</small>${red?'<small style="color:var(--red);font-weight:700">일정 동일</small>':""}</button>`}).join("")}
 
 function renderCols(){
  if(curP&&!act().some(p=>p.id===curP))curP=null;
@@ -287,13 +288,18 @@ function todoHTML(p,its){
 function togDone(){pjDone=!pjDone;renderProj()}
 function renderProj(){
  const p=S.projects.find(x=>x.id===curP),its=itemsOf(p),c=col(p.id);
- $("proj").innerHTML=`<button class="ghost" onclick="openP(null)">‹ Danh sách dự án</button>
- <div class="phead" style="--c:${c}">${dotH(p,1)}<input class="nm" value="${esc(p.name)}" aria-label="Tên dự án" oninput="setP2('${p.id}',this.value)"><button class="ghost" onclick="openSheet('${p.id}')">✎ Màu và biểu tượng</button>
- <label>Trạng thái <select aria-label="Trạng thái dự án" onchange="setP('${p.id}','st',this.value)"><option value="active" selected>Đang làm</option><option value="done">Đã xong, chuyển vào lưu trữ</option></select></label></div>
+ const bar=`<div class="pbar"><button class="ghost" onclick="openP(null)">‹ Danh sách dự án</button>${AppHooks.projBar.map(f=>f(p)).join("")}</div>`,pg=AppHooks.projPage.map(f=>f(p)).find(Boolean),
+  head=`<div class="phead" style="--c:${c}">${dotH(p,1)}<input class="nm" value="${esc(p.name)}" aria-label="Tên dự án" oninput="setP2('${p.id}',this.value)"><button class="pmb" aria-label="Tùy chọn dự án" aria-haspopup="menu" onclick="pMenu(this,'${p.id}')">⋮</button></div>`;
+ if(pg){$("proj").innerHTML=bar+head+pg.html;if(pg.after)pg.after();return}
+ $("proj").innerHTML=bar+head+`
  <div class="addw">${pgOpen?`<div class="addbox">${formHTML("pg",false,true,"togPg()")}</div>`:`<button class="btn" onclick="togPg()">+ Thêm task</button>`}</div>
  <div class="detail"><h3>Lịch tham khảo</h3>${schedHTML(p,its)}</div>
  <div class="detail"><h3>Việc cần làm (체크 · 납품)</h3>${todoHTML(p,its)}</div>`;
  if(pgOpen)fk("pg")}
+/* menu ⋮ của thanh tên dự án: sửa màu/avatar, lưu trữ */
+function pMenu(b,id){closeMenu();const d=document.createElement("div");d.id="mnu";d.className="mnu";
+ d.innerHTML=`<button onclick="closeMenu();openSheet('${id}')">Sửa màu, avatar</button><button onclick="closeMenu();setP('${id}','st','done')">Lưu trữ</button>`;
+ document.body.appendChild(d);const r=b.getBoundingClientRect(),w=d.offsetWidth;d.style.top=(r.bottom+scrollY+4)+"px";d.style.left=Math.max(8,Math.min(innerWidth-w-8,r.right+scrollX-w))+"px"}
 function togPg(){pgOpen=!pgOpen;renderProj();if(pgOpen){const e=$("pgT");if(e)e.focus()}}
 function setP2(id,v){S.projects.find(p=>p.id===id).name=v;save();renderPJ();renderCal()}
 
@@ -305,11 +311,13 @@ function renderArch(){const L=S.projects.filter(p=>p.st==="done");
 function dayData(iso){return S.projects.filter(shown).map(p=>({p,its:itemsOf(p).filter(i=>i.d===iso).sort(byDone)})).filter(g=>g.its.length)}
 function calGo(n){cur.setMonth(cur.getMonth()+n);renderCal()}
 function calToday(){const n=new Date();cur=new Date(n.getFullYear(),n.getMonth(),1);sel=ymd(n);renderCal()}
-function calSel(i){sel=i;addOpen=false;renderCal()}
+function calSel(i){sel=i;addOpen=false;calDone=false;renderCal()}
+function togCalDone(){const o=document.querySelector("#detail .dnb");calDone=!(o&&o.getAttribute("aria-expanded")==="true");renderCal()}
 function toggleAdd(){addOpen=!addOpen;renderCal();if(addOpen){const e=$("qT");if(e)e.focus()}}
 function cellRow(g){const by={};KO.forEach(k=>by[k]=[]);g.its.forEach(i=>by[i.k].push(i));const c=col(g.p.id);
  const t=k=>{const a=by[k];if(!a.length)return"";return `<i class="t t-${k}${a.some(i=>i.red)?" red":""}${a.every(dn)?" fin":""}" style="--c:${c}">${TL[k]}</i>`};
  return `<div class="pr">${dotH(g.p)}${KO.map(t).join("")}</div>`}
+let calDone=false;   /* phần Done trong chi tiết ngày: mặc định thu gọn */
 function renderCal(){
  applyTheme();
  const y=cur.getFullYear(),m=cur.getMonth(),today=ymd(new Date()),off=(new Date(y,m,1).getDay()+6)%7;
@@ -319,13 +327,15 @@ function renderCal(){
  for(let i=0;i<weeks*7;i++){const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i),iso=ymd(d),g=dayData(iso);
   h+=`<button class="day${d.getMonth()!==m?" out":""}${iso===today?" today":""}${iso===sel?" sel":""}" onclick="calSel('${iso}')" aria-label="Ngày ${d.getDate()}/${d.getMonth()+1}"><span class="num">${d.getDate()}</span>${g.map(cellRow).join("")}</button>`}
  $("cal").innerHTML=h;
- const g=dayData(sel);
- $("detail").innerHTML=`<h3>${fmtW(sel)}</h3>`+
- (g.map(x=>`<div class="grp"><h4>${dotH(x.p)}${esc(pname(x.p))}<button class="ghost" onclick="openProject('${x.p.id}')">Mở dự án ›</button></h4>${x.its.map(i=>row(i,x.p.id,sel)).join("")}</div>`).join("")||'<div class="empty">Ngày này chưa có công việc nào.</div>')+
- `<div style="margin-top:8px">`+(addOpen?formHTML("q",true,false)+`<button class="ghost" onclick="toggleAdd()">Hủy</button>`:`<button class="btn" onclick="toggleAdd()">+ Thêm task</button>`)+`</div>`;
+ const g=dayData(sel),A=g.map(x=>({p:x.p,its:x.its.filter(i=>!dn(i))})).filter(x=>x.its.length),D=g.map(x=>({p:x.p,its:x.its.filter(dn)})).filter(x=>x.its.length),nD=D.reduce((n,x)=>n+x.its.length,0),dOpen=calDone||(editId&&D.some(x=>x.its.some(i=>i.id===editId))),
+  grp=x=>`<div class="grp"><h4>${dotH(x.p)}${esc(pname(x.p))}<button class="ghost" onclick="openProject('${x.p.id}')">Mở dự án ›</button></h4>${x.its.map(i=>row(i,x.p.id,sel)).join("")}</div>`;
+ $("detail").innerHTML=`<div class="dayh"><h3>${fmtW(sel)}</h3><button class="${addOpen?"ghost":"btn"} dayadd" onclick="toggleAdd()">${addOpen?"Hủy":"+ Thêm task"}</button></div>`+
+  (addOpen?`<div class="addbox">${formHTML("q",true,false,"toggleAdd()")}</div>`:"")+
+  (A.map(grp).join("")||`<div class="empty">${nD?"Đã xong hết task của ngày này 🎉":"Ngày này chưa có công việc nào."}</div>`)+
+  (nD?`<button class="dnb" aria-expanded="${dOpen}" onclick="togCalDone()"><span>Done · ${nD} task</span><i class="car${dOpen?" up":""}"></i></button>${dOpen?D.map(grp).join(""):""}`:"");
  if(addOpen)fk("q")}
 
-Object.assign(window,{tog,del,edit,saveEdit,fk,fd,sub,setP,setP2,togP,openP,openProject,goCal,addProject,delProj,openSheet,shSet,shRename,closeSheet,shArchive,shDelete,calGo,calToday,calSel,toggleAdd});
+Object.assign(window,{tog,del,edit,saveEdit,fk,fd,sub,setP,setP2,togP,openP,openProject,goCal,addProject,delProj,openSheet,shSet,shRename,closeSheet,shArchive,shDelete,calGo,calToday,calSel,toggleAdd,togCalDone,pMenu});
 function render(){renderPJ();renderCols();renderCal();renderArch();fitNotes()}
 /* giao diện theo tháng */
 function hex2hsl(x){const r=parseInt(x.slice(1,3),16)/255,g=parseInt(x.slice(3,5),16)/255,b=parseInt(x.slice(5,7),16)/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,d=mx-mn;let h=0,s=0;if(d){s=l>.5?d/(2-mx-mn):d/(mx+mn);h=mx===r?(g-b)/d+(g<b?6:0):mx===g?(b-r)/d+2:(r-g)/d+4;h*=60}return[h,s,l]}
